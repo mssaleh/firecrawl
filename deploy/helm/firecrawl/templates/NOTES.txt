@@ -1,0 +1,28 @@
+Firecrawl ({{ .Chart.AppVersion }}) deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Components:
+  api, nuq-worker{{ if .Values.worker.enabled }}, worker{{ end }}{{ if .Values.extractWorker.enabled }}, extract-worker{{ end }}{{ if .Values.nuqPrefetchWorker.enabled }}, nuq-prefetch-worker{{ end }}, playwright{{ if .Values.nuqPostgres.deploy }}, nuq-postgres{{ end }}{{ if .Values.redis.deploy }}, redis{{ end }}{{ if .Values.auth.enabled }}, auth (bearer edge){{ end }}
+
+In-cluster API (agents):   http://{{ include "firecrawl.fullname" . }}-api.{{ .Release.Namespace }}.svc:3002
+{{- if .Values.auth.enabled }}
+Public entrypoint (gated): {{ include "firecrawl.fullname" . }}-auth.{{ .Release.Namespace }}.svc:8080  (requires Authorization: Bearer <FIRECRAWL_API_KEY>)
+{{- end }}
+
+Quick check (in-cluster, no auth):
+  curl -s -X POST http://{{ include "firecrawl.fullname" . }}-api.{{ .Release.Namespace }}.svc:3002/v2/scrape \
+    -H 'content-type: application/json' -d '{"url":"https://example.com"}'
+
+{{- if not .Values.existingSecret }}
+{{- if not .Values.secrets }}
+
+WARNING: no existingSecret and no .Values.secrets provided — the app will fail to start.
+Provide a Secret with at least: FIRECRAWL_API_KEY, BULL_AUTH_KEY{{ if not .Values.redis.deploy }}, REDIS_URL, REDIS_RATE_LIMIT_URL{{ end }}{{ if .Values.nuqPostgres.deploy }}, POSTGRES_PASSWORD, NUQ_DATABASE_URL{{ else }}, NUQ_DATABASE_URL{{ end }}.
+{{- end }}
+{{- end }}
+
+{{- if .Values.llm.enabled }}
+
+LLM: provider={{ .Values.llm.provider | default "openai" }} model={{ .Values.llm.modelName | default "(default)" }}.
+  For Ollama Cloud strict extract, set llm.provider=anthropic + llm.anthropicBaseUrl=https://ollama.com/v1
+  and put the token in the secret as ANTHROPIC_API_KEY.
+{{- end }}

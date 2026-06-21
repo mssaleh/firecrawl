@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-config
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+data:
+  HOST: "0.0.0.0"
+  PORT: "3002"
+  USE_DB_AUTHENTICATION: "false"
+  ENV: "production"
+  LOGGING_LEVEL: {{ .Values.config.logLevel | quote }}
+  IS_KUBERNETES: "true"
+  NUM_WORKERS_PER_QUEUE: {{ .Values.config.numWorkersPerQueue | quote }}
+  MAX_CPU: {{ .Values.config.maxCpu | quote }}
+  MAX_RAM: {{ .Values.config.maxRam | quote }}
+  # /scrape suffix is required (the API tolerates both, but be explicit for upstream images too)
+  PLAYWRIGHT_MICROSERVICE_URL: "http://{{ include "firecrawl.fullname" . }}-playwright.{{ .Release.Namespace }}.svc:3000/scrape"
+  {{- if .Values.redis.deploy }}
+  # bundled redis has no auth -> the URL carries no secret, so it lives in the ConfigMap.
+  # (external redis: provide REDIS_URL / REDIS_RATE_LIMIT_URL via the secret instead.)
+  REDIS_URL: "redis://{{ include "firecrawl.fullname" . }}-redis.{{ .Release.Namespace }}.svc:6379"
+  REDIS_RATE_LIMIT_URL: "redis://{{ include "firecrawl.fullname" . }}-redis.{{ .Release.Namespace }}.svc:6379"
+  {{- end }}
+  {{- if .Values.rabbitmq.enabled }}
+  NUQ_RABBITMQ_URL: {{ .Values.rabbitmq.url | quote }}
+  {{- end }}
+  {{- if .Values.llm.enabled }}
+  {{- with .Values.llm.provider }}
+  LLM_PROVIDER: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.llm.modelName }}
+  MODEL_NAME: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.llm.openaiBaseUrl }}
+  OPENAI_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.llm.anthropicBaseUrl }}
+  ANTHROPIC_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

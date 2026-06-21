@@ -1,0 +1,93 @@
+{{- if .Values.auth.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-auth-caddyfile
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+data:
+  Caddyfile: |
+    {
+    	admin off
+    	persist_config off
+    	auto_https off
+    	log {
+    		output stdout
+    		format console
+    	}
+    }
+    :8080 {
+    	@authorized header Authorization "Bearer {$FIRECRAWL_API_KEY}"
+    	handle @authorized {
+    		reverse_proxy {{ include "firecrawl.fullname" . }}-api.{{ .Release.Namespace }}.svc:3002 {
+    			flush_interval -1
+    		}
+    	}
+    	handle {
+    		respond "Unauthorized: missing or invalid bearer token" 401
+    	}
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-auth
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  type: ClusterIP
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+  selector:
+    {{- include "firecrawl.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-auth
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      {{- include "firecrawl.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: auth
+  template:
+    metadata:
+      labels:
+        {{- include "firecrawl.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: auth
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: caddy
+          image: "{{ .Values.auth.image.repository }}:{{ .Values.auth.image.tag }}"
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: FIRECRAWL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "firecrawl.secretName" . }}
+                  key: FIRECRAWL_API_KEY
+          volumeMounts:
+            - { name: caddyfile, mountPath: /etc/caddy/Caddyfile, subPath: Caddyfile, readOnly: true }
+          resources:
+            {{- toYaml .Values.auth.resources | nindent 12 }}
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 30
+      volumes:
+        - name: caddyfile
+          configMap:
+            name: {{ include "firecrawl.fullname" . }}-auth-caddyfile
+{{- end }}

@@ -1,0 +1,117 @@
+{{- if .Values.extractWorker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-extract-worker
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+    app.kubernetes.io/component: extract-worker
+spec:
+  replicas: {{ .Values.extractWorker.replicas }}
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      {{- include "firecrawl.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: extract-worker
+  template:
+    metadata:
+      labels:
+        {{- include "firecrawl.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: extract-worker
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: extract-worker
+          image: {{ include "firecrawl.image" . }}
+          imagePullPolicy: {{ .Values.image.firecrawl.pullPolicy }}
+          command: ["node"]
+          args: ["--max-old-space-size={{ .Values.extractWorker.maxOldSpaceSize }}", "dist/src/services/extract-worker.js"]
+          ports:
+            - { name: health, containerPort: 3004 }
+          env:
+            - { name: FLY_PROCESS_GROUP, value: "extract-worker" }
+            - { name: EXTRACT_WORKER_PORT, value: "3004" }
+          envFrom:
+            {{- include "firecrawl.envFrom" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.extractWorker.resources | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /health, port: health }
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /liveness, port: health }
+            periodSeconds: 30
+            failureThreshold: 4
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- if .Values.nuqPrefetchWorker.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-nuq-prefetch-worker
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nuq-prefetch-worker
+spec:
+  replicas: {{ .Values.nuqPrefetchWorker.replicas }}
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      {{- include "firecrawl.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: nuq-prefetch-worker
+  template:
+    metadata:
+      labels:
+        {{- include "firecrawl.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: nuq-prefetch-worker
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: nuq-prefetch-worker
+          image: {{ include "firecrawl.image" . }}
+          imagePullPolicy: {{ .Values.image.firecrawl.pullPolicy }}
+          command: ["node"]
+          args: ["--max-old-space-size={{ .Values.nuqPrefetchWorker.maxOldSpaceSize }}", "dist/src/services/worker/nuq-prefetch-worker.js"]
+          ports:
+            - { name: health, containerPort: 3011 }
+          env:
+            - { name: FLY_PROCESS_GROUP, value: "nuq-prefetch-worker" }
+            - { name: NUQ_PREFETCH_WORKER_PORT, value: "3011" }
+          envFrom:
+            {{- include "firecrawl.envFrom" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.nuqPrefetchWorker.resources | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /health, port: health }
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /health, port: health }
+            periodSeconds: 30
+            failureThreshold: 4
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

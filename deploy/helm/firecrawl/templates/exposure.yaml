@@ -1,0 +1,61 @@
+{{- $backend := ternary (printf "%s-auth" (include "firecrawl.fullname" .)) (printf "%s-api" (include "firecrawl.fullname" .)) .Values.auth.enabled -}}
+{{- $port := ternary 8080 3002 .Values.auth.enabled -}}
+{{- if .Values.httproute.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "firecrawl.fullname" . }}
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Values.httproute.parentRef.name }}
+      namespace: {{ .Values.httproute.parentRef.namespace }}
+  hostnames:
+    {{- toYaml .Values.httproute.hostnames | nindent 4 }}
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      timeouts:
+        request: {{ printf "%ds" (int .Values.httproute.timeoutSeconds) }}
+        backendRequest: {{ printf "%ds" (int .Values.httproute.timeoutSeconds) }}
+      backendRefs:
+        - name: {{ $backend }}
+          port: {{ $port }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "firecrawl.fullname" . }}
+  labels:
+    {{- include "firecrawl.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ $backend }}
+                port:
+                  number: {{ $port }}
+          {{- end }}
+    {{- end }}
+{{- end }}

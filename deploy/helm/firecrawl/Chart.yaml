@@ -1,0 +1,21 @@
+apiVersion: v2
+name: firecrawl
+description: >-
+  Firecrawl — self-hostable web scraping / crawl API for Kubernetes.
+  API + workers + Playwright renderer + nuq Postgres queue, with optional bundled
+  Redis/Postgres, an optional bearer-auth edge, Gateway-API/Ingress, and reliable
+  LLM extract on non-OpenAI gateways.
+type: application
+version: 0.1.0
+# Tracks the upstream Firecrawl release the chart was validated against.
+# Override image.firecrawl.tag to pin a different image.
+appVersion: "2.11.39"
+home: https://github.com/firecrawl/firecrawl
+sources:
+  - https://github.com/firecrawl/firecrawl
+keywords:
+  - firecrawl
+  - scraping
+  - crawler
+  - selfhost
+maintainers: []

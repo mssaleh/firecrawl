@@ -1,0 +1,158 @@
+# Firecrawl self-host chart — default values.
+# Minimal working shape = api + worker + nuq-worker + playwright + nuq-postgres + redis.
+# Everything else (RabbitMQ, extract/prefetch workers) is opt-in.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  # The Firecrawl image — api + ALL workers share it (they differ only by start command).
+  # Default points at the upstream public image. If you run a patched/forked image, override
+  # `repository`/`tag` here and add the matching pull secret in `imagePullSecrets` below.
+  firecrawl:
+    repository: ghcr.io/firecrawl/firecrawl
+    tag: latest          # moving tag — pin to a release tag (e.g. 2.11.39) or digest in prod
+    pullPolicy: IfNotPresent
+  playwright:
+    repository: ghcr.io/firecrawl/playwright-service
+    tag: latest          # upstream publishes only :latest — pin by digest in prod
+    pullPolicy: IfNotPresent
+  nuqPostgres:
+    repository: ghcr.io/firecrawl/nuq-postgres
+    tag: latest          # upstream publishes only :latest — pin by digest in prod
+    pullPolicy: IfNotPresent
+# Pull secrets for private registries, e.g. [{ name: my-registry-secret }].
+# Applied to every component that uses the firecrawl image (api + workers).
+imagePullSecrets: []
+
+# Shared non-secret env, applied to every component via a ConfigMap.
+config:
+  logLevel: INFO
+  numWorkersPerQueue: 4
+  maxCpu: "0.8"
+  maxRam: "0.8"
+  extraEnv: {}           # map ENV_NAME: value, merged into the shared ConfigMap
+
+# LLM (optional; only json/extract, /llmstxt, /deep-research use it). Adds
+# LLM_PROVIDER (force one provider) + a configurable Anthropic-compatible endpoint, so
+# non-OpenAI gateways (e.g. Ollama Cloud) work for strict structured extraction.
+# Keys (OPENAI_API_KEY / ANTHROPIC_API_KEY / OLLAMA_API_KEY) live in the secret.
+llm:
+  enabled: false
+  provider: ""           # "" = upstream OpenAI default; "anthropic" routes ALL calls via the Anthropic-compat endpoint
+  modelName: ""          # overrides the model id at every call site
+  openaiBaseUrl: ""      # OpenAI-compatible base, e.g. https://api.openai.com/v1
+  anthropicBaseUrl: ""   # Anthropic-compatible base, e.g. https://ollama.com/v1
+
+# Redis (BullMQ queue + rate limiting). Bundle a tiny one, or point at an external Redis/Valkey.
+redis:
+  deploy: true           # false => external; provide REDIS_URL/REDIS_RATE_LIMIT_URL via the secret
+  image:
+    repository: redis
+    tag: "7-alpine"
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+# nuq Postgres (the scrape queue). Vendor image — pg_cron + nuq.sql self-init.
+nuqPostgres:
+  deploy: true           # false => external; provide NUQ_DATABASE_URL via the secret
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""     # "" = cluster default
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1500m", memory: 2Gi }
+
+# RabbitMQ (optional — NOT needed for the minimal pipeline). When enabled, set url.
+rabbitmq:
+  enabled: false
+  url: ""                # amqp://...
+
+# Components (all share the firecrawl image; differ by start command).
+api:
+  replicas: 1
+  maxOldSpaceSize: 3072
+  resources:
+    requests: { cpu: 750m, memory: 1536Mi }
+    limits: { cpu: "2", memory: 4Gi }
+worker:
+  enabled: true          # legacy BullMQ crawl-orchestration worker
+  replicas: 1
+  maxOldSpaceSize: 2048
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "1500m", memory: 3Gi }
+nuqWorker:
+  replicas: 1            # the scrape workers — scale this for throughput
+  maxOldSpaceSize: 3072
+  resources:
+    requests: { cpu: 500m, memory: 1536Mi }
+    limits: { cpu: "2", memory: 3Gi }
+extractWorker:
+  enabled: false
+  replicas: 1
+  maxOldSpaceSize: 3072
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "1500m", memory: 3Gi }
+nuqPrefetchWorker:
+  enabled: false
+  replicas: 1
+  maxOldSpaceSize: 2048
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "1000m", memory: 2Gi }
+playwright:
+  replicas: 1
+  blockMedia: true
+  maxConcurrentPages: 10
+  resources:
+    requests: { cpu: 500m, memory: 512Mi }
+    limits: { cpu: "2", memory: 4Gi }
+
+# Edge auth — Firecrawl self-host has NO built-in auth. This optional stock-Caddy proxy
+# enforces a static bearer (the SDK api_key) and becomes the public entrypoint.
+auth:
+  enabled: true
+  image:
+    repository: caddy
+    tag: "2-alpine"
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { cpu: 250m, memory: 128Mi }
+
+# Public exposure — pick ONE (or neither, and expose the Service yourself).
+httproute:
+  enabled: false         # Gateway API HTTPRoute
+  parentRef:
+    name: ""
+    namespace: ""
+  hostnames: []
+  timeoutSeconds: 600
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []              # [{ host: firecrawl.example.com, paths: [{ path: /, pathType: Prefix }] }]
+  tls: []
+
+# Secrets — either reference an existingSecret (recommended) OR provide values here.
+# Expected keys (env names): FIRECRAWL_API_KEY, BULL_AUTH_KEY, REDIS_URL,
+# REDIS_RATE_LIMIT_URL, NUQ_DATABASE_URL, POSTGRES_PASSWORD, OPENAI_API_KEY,
+# ANTHROPIC_API_KEY, OLLAMA_API_KEY.
+existingSecret: ""
+secrets: {}              # map ENV_NAME: value — rendered into <release>-secret when existingSecret is empty
+
+serviceMonitor:
+  enabled: false
+  labels: {}
+  interval: 30s
+
+podSecurityContext: {}
+securityContext: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
