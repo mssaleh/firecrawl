@@ -42,13 +42,42 @@ const providerList: Record<Provider, any> = {
     ? createAnthropic({
         baseURL: config.ANTHROPIC_BASE_URL,
         apiKey: config.ANTHROPIC_API_KEY ?? "placeholder",
-        fetch: ((url: any, init: any) => {
+        fetch: (async (url: any, init: any) => {
           const headers = new Headers(init?.headers as any);
           if (config.ANTHROPIC_API_KEY) {
             headers.set("Authorization", `Bearer ${config.ANTHROPIC_API_KEY}`);
           }
           headers.delete("x-api-key");
-          return fetch(url, { ...init, headers });
+          const resp = await fetch(url, { ...init, headers });
+          // [nvc fork] Reasoning models on Anthropic-compatible gateways (Ollama Cloud) emit
+          // `thinking` content blocks WITHOUT the `signature` the AI-SDK strictly validates ->
+          // ZodError -> extract returns null. Strip thinking/redacted_thinking from non-streamed
+          // JSON responses so only the tool_use/text blocks remain (generateObject is non-streamed).
+          const ct = resp.headers.get("content-type") || "";
+          if (ct.includes("application/json")) {
+            try {
+              const body: any = await resp.clone().json();
+              if (body && Array.isArray(body.content)) {
+                const filtered = body.content.filter(
+                  (b: any) =>
+                    b && b.type !== "thinking" && b.type !== "redacted_thinking",
+                );
+                if (filtered.length !== body.content.length) {
+                  body.content = filtered;
+                  const h = new Headers(resp.headers);
+                  h.delete("content-length");
+                  return new Response(JSON.stringify(body), {
+                    status: resp.status,
+                    statusText: resp.statusText,
+                    headers: h,
+                  });
+                }
+              }
+            } catch {
+              /* not JSON we can rewrite — return the original response */
+            }
+          }
+          return resp;
         }) as unknown as typeof fetch,
       })
     : anthropic, //ANTHROPIC_API_KEY
