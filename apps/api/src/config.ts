@@ -54,6 +54,13 @@ const configSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
+  // [nvc self-host fork] Route LLM calls to a non-OpenAI gateway that ENFORCES schemas.
+  // Ollama Cloud only enforces structured output via Anthropic tool-use (it ignores OpenAI
+  // response_format AND its own native `format`) — see LESSON L20 / L8.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_BASE_URL: z.string().optional(), // Anthropic-compatible gateway, e.g. https://ollama.com/v1
+  OLLAMA_API_KEY: z.string().optional(), // Bearer token for Ollama Cloud
+  LLM_PROVIDER: z.string().optional(), // force ALL getModel() calls onto one provider (e.g. "anthropic")
   XAI_API_KEY: z.string().optional(),
   LLAMAPARSE_API_KEY: z.string().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),

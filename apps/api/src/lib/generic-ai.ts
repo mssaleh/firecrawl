@@ -1,7 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { config } from "../config";
 import { createOllama } from "ollama-ai-provider-v2";
-import { anthropic } from "@ai-sdk/anthropic";
+import { anthropic, createAnthropic } from "@ai-sdk/anthropic";
 import { groq } from "@ai-sdk/groq";
 import { google } from "@ai-sdk/google";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -28,8 +28,30 @@ const providerList: Record<Provider, any> = {
   }), //OPENAI_API_KEY
   ollama: createOllama({
     baseURL: config.OLLAMA_BASE_URL,
+    // [nvc fork] Ollama Cloud requires a Bearer token (local Ollama needs none).
+    ...(config.OLLAMA_API_KEY
+      ? { headers: { Authorization: `Bearer ${config.OLLAMA_API_KEY}` } }
+      : {}),
   }),
-  anthropic, //ANTHROPIC_API_KEY
+  // [nvc fork] Point the Anthropic provider at an Anthropic-COMPATIBLE gateway when
+  // ANTHROPIC_BASE_URL is set (e.g. Ollama Cloud https://ollama.com/v1). Tool-use there
+  // ENFORCES the schema, which is what makes self-host json/extract reliable on a non-OpenAI
+  // model (Ollama ignores OpenAI response_format AND its native format — L20/L8). Such
+  // gateways authenticate with `Authorization: Bearer <token>`, NOT Anthropic's x-api-key.
+  anthropic: config.ANTHROPIC_BASE_URL
+    ? createAnthropic({
+        baseURL: config.ANTHROPIC_BASE_URL,
+        apiKey: config.ANTHROPIC_API_KEY ?? "placeholder",
+        fetch: ((url: any, init: any) => {
+          const headers = new Headers(init?.headers as any);
+          if (config.ANTHROPIC_API_KEY) {
+            headers.set("Authorization", `Bearer ${config.ANTHROPIC_API_KEY}`);
+          }
+          headers.delete("x-api-key");
+          return fetch(url, { ...init, headers });
+        }) as unknown as typeof fetch,
+      })
+    : anthropic, //ANTHROPIC_API_KEY
   groq, //GROQ_API_KEY
   google, //GOOGLE_GENERATIVE_AI_API_KEY
   openrouter: createOpenRouter({
@@ -54,6 +76,15 @@ const providerList: Record<Provider, any> = {
 };
 
 export function getModel(name: string, provider: Provider = defaultProvider) {
+  // [nvc fork] LLM_PROVIDER, when set, forces ALL model calls onto a single provider so a
+  // self-host single-provider setup works even though upstream hardcodes provider="openai"
+  // and model="gpt-4o-mini" at many call sites (json/extract, llmstxt, engine picker, …).
+  // Combined with MODEL_NAME (the model override below) this makes e.g. Ollama Cloud via the
+  // Anthropic-compatible endpoint serve every LLM feature. See L20.
+  const forced = config.LLM_PROVIDER as Provider | undefined;
+  if (forced && (providerList as Record<string, any>)[forced]) {
+    provider = forced;
+  }
   if (name === "gemini-2.5-pro") {
     name = "gemini-2.5-pro";
   }

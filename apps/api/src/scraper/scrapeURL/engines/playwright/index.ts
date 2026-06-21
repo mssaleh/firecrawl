@@ -5,11 +5,20 @@ import { Meta } from "../..";
 import { robustFetch } from "../../lib/fetch";
 import { getInnerJson } from "@mendable/firecrawl-rs";
 
+// [nvc fork] L19: the API POSTs directly to PLAYWRIGHT_MICROSERVICE_URL, so it must target the
+// service's /scrape endpoint. If the configured URL omits the path the POST hits "/" -> 404 and
+// the scraper silently falls back to plain fetch (JS pages never render). Be tolerant of both
+// `http://host:3000` and `http://host:3000/scrape`.
+function playwrightScrapeUrl(): string {
+  const u = config.PLAYWRIGHT_MICROSERVICE_URL!;
+  return /\/scrape\/?$/.test(u) ? u : u.replace(/\/+$/, "") + "/scrape";
+}
+
 export async function scrapeURLWithPlaywright(
   meta: Meta,
 ): Promise<EngineScrapeResult> {
   const response = await robustFetch({
-    url: config.PLAYWRIGHT_MICROSERVICE_URL!,
+    url: playwrightScrapeUrl(),
     headers: {
       "Content-Type": "application/json",
     },
