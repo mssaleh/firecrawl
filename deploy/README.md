@@ -3,7 +3,9 @@
 A Helm chart and build script for running Firecrawl on Kubernetes: API + workers + Playwright
 renderer + nuq Postgres queue, with optional bundled Redis/Postgres, a bearer-auth edge,
 Gateway-API/Ingress, and reliable LLM extract on non-OpenAI gateways. Upstream's own
-`SELF_HOST.md` covers the big picture; this directory is the Kubernetes story.
+`SELF_HOST.md` covers the big picture; [`../SELF_HOST_K8S.md`](../SELF_HOST_K8S.md) is the
+end-to-end Kubernetes guide for this fork (architecture, quickstart, secrets, production notes).
+This file documents the chart itself.
 
 ## What this chart changes vs. upstream self-host
 
